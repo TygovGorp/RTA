@@ -3,6 +3,11 @@
 #include "Misc/FileHelper.h"
 #include "Serialization/MemoryReader.h"
 
+
+static TAutoConsoleVariable<int32> CVarRTASpatializationMode(
+	TEXT("rta.SpatializationMode"), 2,
+	TEXT("0 = pass-through, 1 = equal-power panning, 2 = head model, 3 = HRTF"));
+
 namespace
 {
 	constexpr int64 HeaderBytes = 3 * sizeof(int32);
@@ -158,6 +163,20 @@ void FRaytracedSpatialization::Initialize(const FAudioPluginInitializationParams
 	{
 		UE_LOG(LogRTA, Warning, TEXT("Spatialization: no HRTF loaded, HRTF mode unavailable"));
 	}
+	if (HRIRSet.IsValid())
+	{
+		if (HRIRSet.SampleRate != SampleRate)
+		{
+			UE_LOG(LogRTA, Warning, TEXT("Spatialization: HRIR sample rate %d differs from engine rate %d"),
+				HRIRSet.SampleRate, SampleRate);
+		}
+
+		Convolvers.SetNum(NumSources);
+		for (FRTABinauralConvolver& Convolver : Convolvers)
+		{
+			Convolver.Init(HRIRSet.Length, BufferLength);
+		}
+	}
 
 	bInitialized = true;
 	UE_LOG(LogRTA, Log, TEXT("Spatialization initialised"));
@@ -173,9 +192,9 @@ void FRaytracedSpatialization::OnInitSource(const uint32 SourceId, const FName& 
 	const uint32 NumChannels, USpatializationPluginSourceSettingsBase* InSettings)
 {
 	if (HeadModelStates.IsValidIndex(SourceId))
-	{
 		HeadModelStates[SourceId] = RTA::HeadModel::FState(); // no leftover tail from the previous sound
-	}
+	if (Convolvers.IsValidIndex(SourceId))
+		Convolvers[SourceId].Reset();
 }
 
 void FRaytracedSpatialization::OnReleaseSource(const uint32 SourceId)
@@ -224,6 +243,41 @@ void FRaytracedSpatialization::ProcessAudio(const FAudioPluginSourceInputData& I
 	}
 
 	const FVector3f Dir = FVector3f(InputData.SpatializationParams->EmitterPosition).GetSafeNormal();
+	const int32 Mode = CVarRTASpatializationMode.GetValueOnAnyThread();
+
+	if (Mode == 3 && Convolvers.IsValidIndex(SourceId))
+	{
+		const int32 Index = HRIRSet.FindNearest(Dir);
+		if (Index != INDEX_NONE)
+		{
+			const FHRIRMeasurement& M = HRIRSet.Measurements[Index];
+			Convolvers[SourceId].Process(Mono, NumFrames,
+				M.LeftSamples.GetData(), M.RightSamples.GetData(), Out);
+			return;
+		}
+		// No HRIR (source exactly at the listener): fall through to the head model.
+	}
+
+	if (Mode == 1)
+	{
+		const float Theta = LateralAngle(Dir);
+		const float P = (Theta / HALF_PI + 1.f) * 0.5f;
+		const float GainL = FMath::Cos(P * HALF_PI);
+		const float GainR = FMath::Sin(P * HALF_PI);
+		for (int32 n = 0; n < NumFrames; ++n)
+		{
+			Out[2 * n]     = Mono[n] * GainL;
+			Out[2 * n + 1] = Mono[n] * GainR;
+		}
+		return;
+	}
+
+	if (Mode == 0)
+	{
+		for (int32 n = 0; n < NumFrames; ++n) { Out[2 * n] = Out[2 * n + 1] = Mono[n]; }
+		return;
+	}
+
 	ProcessHeadModel(HeadModelStates[SourceId], Mono, Out, NumFrames, Dir);
 }
 
@@ -258,7 +312,7 @@ void FRaytracedSpatialization::ProcessHeadModel(RTA::HeadModel::FState& State, c
 {
 	const float Theta = LateralAngle(Dir);
 	const float ItdSamples = WoodworthITD(Theta) * SampleRate;
-	const float TargetDelayL = Theta > 0.f ? ItdSamples : 0.f;   // source right → left ear is far
+	const float TargetDelayL = Theta > 0.f ? ItdSamples : 0.f;   // source right -> left ear is far
 	const float TargetDelayR = Theta > 0.f ? 0.f : ItdSamples;
 
 	const FShadowCoeffs CoeffsL = ShadowCoefficients(ShadowAlpha(Theta, EEar::Left),  SampleRate);

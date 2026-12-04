@@ -2,6 +2,7 @@
 #include "IAudioExtensionPlugin.h"
 #include "RaytraceManager.h"
 #include "CoreMinimal.h"
+#include "RTABinauralConvolver.h"
 
 struct FHRIRMeasurement
 {
@@ -114,7 +115,8 @@ private:
 	void ProcessHeadModel(RTA::HeadModel::FState& State, const float* In, float* OutInterleaved,
 						  int32 NumFrames, const FVector3f& Dir) const;
 
-	TArray<RTA::HeadModel::FState> HeadModelStates;   // indexed by SourceId, sized in Initialize
+	TArray<RTA::HeadModel::FState> HeadModelStates;		// indexed by SourceId, sized in Initialize
+	TArray<FRTABinauralConvolver> Convolvers;			// indexed by SourceId, sized in Initialize
 	TArray<float> MonoScratch;	// NumSources * BufferLength, one slice per source
 	
 	bool bInitialized = false;
