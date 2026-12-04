@@ -117,6 +117,7 @@ private:
 
 	TArray<RTA::HeadModel::FState> HeadModelStates;		// indexed by SourceId, sized in Initialize
 	TArray<FRTABinauralConvolver> Convolvers;			// indexed by SourceId, sized in Initialize
+	TArray<int32> PrevHRIRIndices;   // per source, INDEX_NONE = no previous HRIR
 	TArray<float> MonoScratch;	// NumSources * BufferLength, one slice per source
 	
 	bool bInitialized = false;
@@ -132,4 +133,5 @@ private:
 	 
 	TMap<int32, CSourceState> PerSourceStates;
 	FRTAHRIRSet HRIRSet;
+	int32 PrevHRIRIndex;
 };

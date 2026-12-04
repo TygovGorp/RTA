@@ -175,6 +175,7 @@ void FRaytracedSpatialization::Initialize(const FAudioPluginInitializationParams
 		for (FRTABinauralConvolver& Convolver : Convolvers)
 		{
 			Convolver.Init(HRIRSet.Length, BufferLength);
+			PrevHRIRIndices.Init(INDEX_NONE, NumSources);
 		}
 	}
 
@@ -192,9 +193,11 @@ void FRaytracedSpatialization::OnInitSource(const uint32 SourceId, const FName& 
 	const uint32 NumChannels, USpatializationPluginSourceSettingsBase* InSettings)
 {
 	if (HeadModelStates.IsValidIndex(SourceId))
-		HeadModelStates[SourceId] = RTA::HeadModel::FState(); // no leftover tail from the previous sound
+		HeadModelStates[SourceId] = RTA::HeadModel::FState();
 	if (Convolvers.IsValidIndex(SourceId))
 		Convolvers[SourceId].Reset();
+	if (PrevHRIRIndices.IsValidIndex(SourceId))
+		PrevHRIRIndices[SourceId] = INDEX_NONE; 
 }
 
 void FRaytracedSpatialization::OnReleaseSource(const uint32 SourceId)
@@ -250,9 +253,23 @@ void FRaytracedSpatialization::ProcessAudio(const FAudioPluginSourceInputData& I
 		const int32 Index = HRIRSet.FindNearest(Dir);
 		if (Index != INDEX_NONE)
 		{
-			const FHRIRMeasurement& M = HRIRSet.Measurements[Index];
-			Convolvers[SourceId].Process(Mono, NumFrames,
-				M.LeftSamples.GetData(), M.RightSamples.GetData(), Out);
+			int32& PrevIndex = PrevHRIRIndices[SourceId];
+			const FHRIRMeasurement& New = HRIRSet.Measurements[Index];
+
+			if (PrevIndex == INDEX_NONE || PrevIndex == Index)
+			{
+				Convolvers[SourceId].Process(Mono, NumFrames,
+					New.LeftSamples.GetData(), New.RightSamples.GetData(), Out);
+			}
+			else
+			{
+				const FHRIRMeasurement& Old = HRIRSet.Measurements[PrevIndex];
+				Convolvers[SourceId].ProcessCrossfade(Mono, NumFrames,
+					Old.LeftSamples.GetData(), Old.RightSamples.GetData(),
+					New.LeftSamples.GetData(), New.RightSamples.GetData(), Out);
+			}
+
+			PrevIndex = Index;
 			return;
 		}
 		// No HRIR (source exactly at the listener): fall through to the head model.

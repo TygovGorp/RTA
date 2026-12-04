@@ -10,6 +10,11 @@ public:
 	void Process(const float* In, int32 NumFrames,
 				 const float* HrirL, const float* HrirR,
 				 float* OutInterleaved);
+	// Same as Process, but fades from the old HRIR pair to the new one across the block.
+	void ProcessCrossfade(const float* In, int32 NumFrames,
+						  const float* OldL, const float* OldR,
+						  const float* NewL, const float* NewR,
+						  float* OutInterleaved);
 
 private:
 	int32 HrirLength = 0;
