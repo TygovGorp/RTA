@@ -26,7 +26,7 @@ public class Raytraced_Audio : ModuleRules
 		PublicDependencyModuleNames.AddRange(
 			new string[]
 			{
-				"Core", "CoreUObject", "Engine", "AudioExtensions", "AudioMixer", "PhysicsCore"
+				"Core", "CoreUObject", "Engine", "AudioExtensions", "AudioMixer", "PhysicsCore", "DeveloperSettings"
 				// ... add other public dependencies that you statically link with here ...
 			}
 			);

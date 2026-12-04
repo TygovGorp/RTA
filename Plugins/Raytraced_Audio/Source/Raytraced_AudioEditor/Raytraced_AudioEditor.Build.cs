@@ -21,7 +21,9 @@ public class Raytraced_AudioEditor : ModuleRules
 			"AssetTools",
 			"AssetDefinition",
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"libmysofa",
+			"Projects"
 		});
 	}
 }

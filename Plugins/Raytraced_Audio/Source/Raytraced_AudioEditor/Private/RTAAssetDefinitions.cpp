@@ -3,6 +3,7 @@
 #include "Occlusion/RTAOcclusionSourceSettings.h"
 #include "Reverb/RTAReverbSourceSettings.h"
 #include "SourceDataOverride/RTASourceDataOverrideSettings.h"
+#include "Spatialization/RTAHRTFAsset.h"
 #include "Spatialization/RTASpatializationSourceSettings.h"
 
 #define LOCTEXT_NAMESPACE "RTAAssetDefinitions"
@@ -86,6 +87,27 @@ TSoftClassPtr<UObject> UAssetDefinition_RTASpatializationSourceSettings::GetAsse
 }
 
 TConstArrayView<FAssetCategoryPath> UAssetDefinition_RTASpatializationSourceSettings::GetAssetCategories() const
+{
+	static const auto Categories = { EAssetCategoryPaths::Audio };
+	return Categories;
+}
+
+FText UAssetDefinition_RTAHRTFAsset::GetAssetDisplayName() const
+{
+	return LOCTEXT("RTAHRTFAsset", "Raytraced HRTF Asset");
+}
+
+FLinearColor UAssetDefinition_RTAHRTFAsset::GetAssetColor() const
+{
+	return FLinearColor(FColor(97, 85, 212));
+}
+
+TSoftClassPtr<UObject> UAssetDefinition_RTAHRTFAsset::GetAssetClass() const
+{
+	return URTAHRTFAsset::StaticClass();
+}
+
+TConstArrayView<FAssetCategoryPath> UAssetDefinition_RTAHRTFAsset::GetAssetCategories() const
 {
 	static const auto Categories = { EAssetCategoryPaths::Audio };
 	return Categories;

@@ -1,8 +1,8 @@
 #include "Spatialization/RaytracedSpatialization.h"
 #include "Log.h"
+#include "Spatialization/RTAHRTFAsset.h"
 #include "Misc/FileHelper.h"
-#include "Serialization/MemoryReader.h"
-
+#include "Spatialization/RTASpatializationSettings.h"
 
 static TAutoConsoleVariable<int32> CVarRTASpatializationMode(
 	TEXT("rta.SpatializationMode"), 2,
@@ -10,8 +10,6 @@ static TAutoConsoleVariable<int32> CVarRTASpatializationMode(
 
 namespace
 {
-	constexpr int64 HeaderBytes = 3 * sizeof(int32);
-
 	/** SOFA uses X forward, Y left, Z up; Unreal uses X forward, Y right, Z up, so Y is negated. */
 	FVector3f SofaToUnrealDirection(float AzimuthDegrees, float ElevationDegrees)
 	{
@@ -93,75 +91,72 @@ bool FRTAHRIRSet::Load(const FString& Path)
 		return false;
 	}
 
-	
-	if (Bytes.Num() < HeaderBytes)
-	{
-		UE_LOG(LogRTA, Error, TEXT("HRIR: %s is too small to contain a header (%d bytes)"), *Path, Bytes.Num());
-		return false;
-	}
-
-	FMemoryReader Reader(Bytes);
-	int32 NumDirections = 0;
-	int32 FileLength = 0;
 	int32 FileSampleRate = 0;
-	Reader << NumDirections << FileLength << FileSampleRate;
-
-	if (NumDirections <= 0 || FileLength <= 0 || FileSampleRate <= 0)
+	int32 FileLength = 0;
+	TArray<FRTAHRIRMeasurementData> Parsed;
+	FString Error;
+	if (!URTAHRTFAsset::ParseBinary(Bytes, FileSampleRate, FileLength, Parsed, Error))
 	{
-		UE_LOG(LogRTA, Error, TEXT("HRIR: invalid header in %s (directions %d, length %d, sample rate %d)"),
-			*Path, NumDirections, FileLength, FileSampleRate);
-		return false;
-	}
-	
-	// Per direction: azimuth + elevation, then left and right samples.
-	const int64 BytesPerDirection = 2 * sizeof(float) + 2 * int64(FileLength) * sizeof(float);
-	const int64 ExpectedBytes = HeaderBytes + int64(NumDirections) * BytesPerDirection;
-	if (Bytes.Num() != ExpectedBytes)
-	{
-		UE_LOG(LogRTA, Error, TEXT("HRIR: %s is %d bytes, expected %lld for %d directions of %d samples"),
-			*Path, Bytes.Num(), ExpectedBytes, NumDirections, FileLength);
+		UE_LOG(LogRTA, Error, TEXT("HRIR: %s: %s"), *Path, *Error);
 		return false;
 	}
 
-	Measurements.SetNum(NumDirections);
-	for (FHRIRMeasurement& M : Measurements)
+	if (!Init(FileSampleRate, FileLength, Parsed))
 	{
-		Reader << M.Azimuth << M.Elevation;
-		M.Direction = SofaToUnrealDirection(M.Azimuth, M.Elevation);
-
-		M.LeftSamples.SetNumUninitialized(FileLength);
-		M.RightSamples.SetNumUninitialized(FileLength);
-		Reader.Serialize(M.LeftSamples.GetData(), FileLength * sizeof(float));
-		Reader.Serialize(M.RightSamples.GetData(), FileLength * sizeof(float));
-	}
-
-	if (Reader.IsError())
-	{
-		UE_LOG(LogRTA, Error, TEXT("HRIR: read error in %s"), *Path);
-		Reset();
+		UE_LOG(LogRTA, Error, TEXT("HRIR: %s contains inconsistent data"), *Path);
 		return false;
 	}
-
-	SampleRate = FileSampleRate;
-	Length = FileLength;
 
 	UE_LOG(LogRTA, Log, TEXT("HRIR: loaded %s (%d directions, %d samples, %d Hz)"),
-		*Path, NumDirections, Length, SampleRate);
+		*Path, Measurements.Num(), Length, SampleRate);
+	return true;
+}
+
+bool FRTAHRIRSet::Init(int32 InSampleRate, int32 InLength, const TArray<FRTAHRIRMeasurementData>& InMeasurements)
+{
+	Reset();
+
+	if (InSampleRate <= 0 || InLength <= 0 || InMeasurements.Num() == 0)
+	{
+		return false;
+	}
+
+	Measurements.SetNum(InMeasurements.Num());
+	for (int32 i = 0; i < InMeasurements.Num(); ++i)
+	{
+		const FRTAHRIRMeasurementData& Src = InMeasurements[i];
+		if (Src.LeftSamples.Num() != InLength || Src.RightSamples.Num() != InLength)
+		{
+			Reset();
+			return false;
+		}
+
+		FHRIRMeasurement& Dst = Measurements[i];
+		Dst.Azimuth = Src.Azimuth;
+		Dst.Elevation = Src.Elevation;
+		Dst.Direction = SofaToUnrealDirection(Src.Azimuth, Src.Elevation);
+		Dst.LeftSamples = Src.LeftSamples;
+		Dst.RightSamples = Src.RightSamples;
+	}
+	
+	SampleRate = InSampleRate;
+	Length = InLength;
 	return true;
 }
 
 void FRaytracedSpatialization::Initialize(const FAudioPluginInitializationParams InitializationParams)
 {
+
 	SampleRate   = InitializationParams.SampleRate;
 	BufferLength = InitializationParams.BufferLength;
 	NumSources   = InitializationParams.NumSources;
 
 	HeadModelStates.SetNum(NumSources);
 	MonoScratch.SetNumZeroed(NumSources * BufferLength);
-
-	if (!HRIRSet.Load(TEXT("C:/Code/Git/RTA/Plugins/Raytraced_Audio/Content/Demo/General/Audio/Spatialization/HRTF/riec_080.bin")))
+	
+	if (!LoadHRTFFromSettings())
 	{
-		UE_LOG(LogRTA, Warning, TEXT("Spatialization: no HRTF loaded, HRTF mode unavailable"));
+		UE_LOG(LogRTA, Warning, TEXT("Spatialization: no HRTF loaded, HRTF mode falls back to the head model"));
 	}
 	if (HRIRSet.IsValid())
 	{
@@ -175,8 +170,8 @@ void FRaytracedSpatialization::Initialize(const FAudioPluginInitializationParams
 		for (FRTABinauralConvolver& Convolver : Convolvers)
 		{
 			Convolver.Init(HRIRSet.Length, BufferLength);
-			PrevHRIRIndices.Init(INDEX_NONE, NumSources);
 		}
+		PrevHRIRIndices.Init(INDEX_NONE, NumSources);
 	}
 
 	bInitialized = true;
@@ -353,4 +348,38 @@ void FRaytracedSpatialization::ProcessHeadModel(RTA::HeadModel::FState& State, c
 
 	State.PrevDelayL = TargetDelayL;
 	State.PrevDelayR = TargetDelayR;
+}
+
+bool FRaytracedSpatialization::LoadHRTFFromSettings()
+{
+	const URTASpatializationSettings* Settings = GetDefault<URTASpatializationSettings>();
+	if (Settings->HRTF.IsNull())
+	{
+		UE_LOG(LogRTA, Warning, TEXT("Spatialization: no HRTF selected (Project Settings > Plugins > Raytraced Audio Spatialization)"));
+		return false;
+	}
+
+	if (!IsInGameThread())
+	{
+		UE_LOG(LogRTA, Error, TEXT("Spatialization: Initialize is not on the game thread, cannot load %s"),
+			*Settings->HRTF.ToString());
+		return false;
+	}
+
+	const URTAHRTFAsset* Asset = Settings->HRTF.LoadSynchronous();
+	if (!Asset || !Asset->IsValid())
+	{
+		UE_LOG(LogRTA, Error, TEXT("Spatialization: could not load HRTF %s"), *Settings->HRTF.ToString());
+		return false;
+	}
+
+	if (!HRIRSet.Init(Asset->SampleRate, Asset->HRIRLength, Asset->Measurements))
+	{
+		UE_LOG(LogRTA, Error, TEXT("Spatialization: HRTF %s contains inconsistent data"), *Asset->GetPathName());
+		return false;
+	}
+
+	UE_LOG(LogRTA, Log, TEXT("Spatialization: loaded HRTF %s (%d directions, %d samples, %d Hz)"),
+		*Asset->GetPathName(), HRIRSet.Measurements.Num(), HRIRSet.Length, HRIRSet.SampleRate);
+	return true;
 }

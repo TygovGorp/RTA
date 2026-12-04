@@ -4,6 +4,8 @@
 #include "CoreMinimal.h"
 #include "Spatialization/RTABinauralConvolver.h"
 
+struct FRTAHRIRMeasurementData;
+
 struct FHRIRMeasurement
 {
 	FVector3f Direction = FVector3f::ZeroVector; // unit vector, Unreal axes (X forward, Y right, Z up)
@@ -17,6 +19,7 @@ struct FHRIRMeasurement
 struct FRTAHRIRSet
 {
 	bool Load(const FString& Path);
+	bool Init(int32 InSampleRate, int32 InLength, const TArray<FRTAHRIRMeasurementData>& InMeasurements);
 
 	bool IsValid() const { return Measurements.Num() > 0 && Length > 0; }
 	
@@ -114,11 +117,14 @@ public:
 private:
 	void ProcessHeadModel(RTA::HeadModel::FState& State, const float* In, float* OutInterleaved,
 						  int32 NumFrames, const FVector3f& Dir) const;
+	
+	/** Loads the HRTF selected in Project Settings into HRIRSet. Game thread only. */
+	bool LoadHRTFFromSettings();
 
-	TArray<RTA::HeadModel::FState> HeadModelStates;		// indexed by SourceId, sized in Initialize
-	TArray<FRTABinauralConvolver> Convolvers;			// indexed by SourceId, sized in Initialize
-	TArray<int32> PrevHRIRIndices;   // per source, INDEX_NONE = no previous HRIR
-	TArray<float> MonoScratch;	// NumSources * BufferLength, one slice per source
+	TArray<RTA::HeadModel::FState> HeadModelStates;
+	TArray<FRTABinauralConvolver> Convolvers;
+	TArray<int32> PrevHRIRIndices;
+	TArray<float> MonoScratch;
 	
 	bool bInitialized = false;
 	
@@ -126,12 +132,5 @@ private:
 	int32 BufferLength = 0;
 	int32 NumSources = 0;
 	
-	struct CSourceState
-	{
-		bool temp;
-	};
-	 
-	TMap<int32, CSourceState> PerSourceStates;
 	FRTAHRIRSet HRIRSet;
-	int32 PrevHRIRIndex;
 };
