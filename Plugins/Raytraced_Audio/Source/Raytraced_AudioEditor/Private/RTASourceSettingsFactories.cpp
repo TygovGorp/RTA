@@ -1,10 +1,10 @@
 #include "RTASourceSettingsFactories.h"
 
 #include "AssetTypeCategories.h"
-#include "RTAOcclusionSourceSettings.h"
-#include "RTAReverbSourceSettings.h"
-#include "RTASourceDataOverrideSettings.h"
-#include "RTASpatializationSourceSettings.h"
+#include "Occlusion/RTAOcclusionSourceSettings.h"
+#include "Reverb/RTAReverbSourceSettings.h"
+#include "SourceDataOverride/RTASourceDataOverrideSettings.h"
+#include "Spatialization/RTASpatializationSourceSettings.h"
 
 URTAOcclusionSourceSettingsFactory::URTAOcclusionSourceSettingsFactory()
 {

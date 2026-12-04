@@ -1,6 +1,6 @@
 #include "Raytraced_Audio.h"
 #include "Log.h"
-#include "RTADecayMetrics.h"
+#include "Analysis/RTADecayMetrics.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"

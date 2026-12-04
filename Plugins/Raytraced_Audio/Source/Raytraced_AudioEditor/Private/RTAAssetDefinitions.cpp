@@ -1,9 +1,9 @@
 #include "RTAAssetDefinitions.h"
 
-#include "RTAOcclusionSourceSettings.h"
-#include "RTAReverbSourceSettings.h"
-#include "RTASourceDataOverrideSettings.h"
-#include "RTASpatializationSourceSettings.h"
+#include "Occlusion/RTAOcclusionSourceSettings.h"
+#include "Reverb/RTAReverbSourceSettings.h"
+#include "SourceDataOverride/RTASourceDataOverrideSettings.h"
+#include "Spatialization/RTASpatializationSourceSettings.h"
 
 #define LOCTEXT_NAMESPACE "RTAAssetDefinitions"
 

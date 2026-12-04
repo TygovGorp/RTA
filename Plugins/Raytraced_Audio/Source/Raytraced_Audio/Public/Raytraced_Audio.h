@@ -1,13 +1,13 @@
 #pragma once
 
-#include "AudioPluginListener.h"
+#include "Core/AudioPluginListener.h"
 #include "Modules/ModuleManager.h"
 
-#include "OcclusionFactory.h"
-#include "RaytraceManager.h"
-#include "ReverbFactory.h"
-#include "SourceDataOverrideFactory.h"
-#include "SpatializationFactory.h"
+#include "Occlusion/OcclusionFactory.h"
+#include "Tracing/RaytraceManager.h"
+#include "Reverb/ReverbFactory.h"
+#include "SourceDataOverride/SourceDataOverrideFactory.h"
+#include "Spatialization/SpatializationFactory.h"
 
 class FRaytracedAudioModule : public IModuleInterface
 {

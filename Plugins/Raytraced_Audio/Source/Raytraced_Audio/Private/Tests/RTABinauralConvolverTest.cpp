@@ -1,5 +1,5 @@
 #include "Misc/AutomationTest.h"
-#include "RTABinauralConvolver.h"
+#include "Spatialization/RTABinauralConvolver.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 

@@ -1,5 +1,6 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
+using System.IO;
 using UnrealBuildTool;
 
 public class Raytraced_Audio : ModuleRules
@@ -17,7 +18,7 @@ public class Raytraced_Audio : ModuleRules
 		
 		PrivateIncludePaths.AddRange(
 			new string[] {
-				// ... add other private include paths required here ...
+				Path.Combine(ModuleDirectory, "Private") // lets Private/<Feature>/*.cpp include "Log.h"
 			}
 			);
 			
